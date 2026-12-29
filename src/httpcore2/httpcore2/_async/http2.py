@@ -220,6 +220,13 @@ class AsyncHTTP2Connection(AsyncConnectionInterface):
         if authority is None:
             raise LocalProtocolError("Missing mandatory Host: header")
 
+        # RFC 9113, section 8.2.1: a field value must not carry NUL, CR or LF.
+        # HTTP/1.1 refuses such a value through h11; nothing else does it here,
+        # so check before the headers reach the encoder.
+        for _, value in request.headers:
+            if b"\x00" in value or b"\r" in value or b"\n" in value:
+                raise LocalProtocolError(f"Illegal header value {value!r}")
+
         headers = [
             (b":method", request.method),
             (b":authority", authority),

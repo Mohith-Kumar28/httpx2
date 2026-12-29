@@ -432,6 +432,25 @@ async def test_http2_request_to_incorrect_origin() -> None:
 
 
 @pytest.mark.anyio
+async def test_http2_illegal_header_value() -> None:
+    """
+    A header value holding a line break is refused over HTTP/2, as h11
+    already refuses it over HTTP/1.1. RFC 9113, section 8.2.1 forbids NUL,
+    CR and LF in a field value.
+    """
+    origin = httpcore2.Origin(b"https", b"example.com", 443)
+    stream = httpcore2.AsyncMockStream([])
+    async with httpcore2.AsyncHTTP2Connection(origin=origin, stream=stream) as conn:
+        request = httpcore2.Request(
+            "GET",
+            "https://example.com/",
+            headers={"Host": "example.com", "x-name": "v\r\nevil: 1"},
+        )
+        with pytest.raises(httpcore2.LocalProtocolError, match="Illegal header value"):
+            await conn.handle_async_request(request)
+
+
+@pytest.mark.anyio
 async def test_http2_request_without_host_header() -> None:
     """
     Requests sent directly to a connection must include a `Host` header,
